@@ -900,11 +900,15 @@ pub const Loop = struct {
                         return;
                     }
 
+                    // Mark dead and decrement active before invoking callback so the
+                    // callback can safely inspect c.state() or reuse/reschedule c.
+                    if (c.flags.state == .active) self.active -= 1;
+                    c.flags.state = .dead;
+
                     const action = c.callback(c.userdata, self, c, .{ .timer = .cancel });
                     switch (action) {
-                        .disarm => {},
+                        .disarm => return,
                         .rearm => {
-                            self.active -= 1;
                             self.start(c);
                             return;
                         },
