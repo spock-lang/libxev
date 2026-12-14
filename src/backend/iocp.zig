@@ -169,6 +169,11 @@ pub const Loop = struct {
     fn process_cancellations(self: *Loop) void {
         while (self.cancellations.pop()) |c| {
             const target = c.op.cancel.c;
+            if (c.op.cancel.timer_reset and (target.op != .timer or target.op.timer.reset == null)) {
+                c.result = .{ .cancel = {} };
+                self.completions.push(c);
+                continue;
+            }
             var cancel_result: CancelError!void = {};
             switch (target.flags.state) {
                 // If the target is dead already we do nothing.
@@ -459,7 +464,7 @@ pub const Loop = struct {
                 // If the cancellation is active, we assume its for this timer.
                 if (c_cancel.state() == .active) return;
                 assert(c_cancel.state() == .dead and c.state() == .active);
-                c_cancel.* = .{ .op = .{ .cancel = .{ .c = c } } };
+                c_cancel.* = .{ .op = .{ .cancel = .{ .c = c, .timer_reset = true } } };
                 self.add(c_cancel);
             },
         }
@@ -1331,6 +1336,7 @@ pub const Operation = union(OperationType) {
 
     cancel: struct {
         c: *Completion,
+        timer_reset: bool = false,
     },
 
     async_wait: struct {

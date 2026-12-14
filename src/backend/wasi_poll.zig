@@ -327,7 +327,9 @@ pub const Loop = struct {
                 // we're in the dead state it means we ran already.
                 if (completion.flags.state == .adding) {
                     if (v.c.op == .cancel) break :res .{ .cancel = CancelError.InvalidOp };
-                    self.stop_completion(v.c);
+                    if (!v.timer_reset or (v.c.op == .timer and v.c.op.timer.reset != null)) {
+                        self.stop_completion(v.c);
+                    }
                 }
 
                 // We always run timers
@@ -555,7 +557,7 @@ pub const Loop = struct {
                 // and do nothing.
                 if (c_cancel.state() == .active) return;
                 assert(c_cancel.state() == .dead and c.state() == .active);
-                c_cancel.* = .{ .op = .{ .cancel = .{ .c = c } } };
+                c_cancel.* = .{ .op = .{ .cancel = .{ .c = c, .timer_reset = true } } };
                 self.add(c_cancel);
             },
         }
@@ -967,6 +969,7 @@ pub const Operation = union(OperationType) {
 
     cancel: struct {
         c: *Completion,
+        timer_reset: bool = false,
     },
 
     accept: struct {

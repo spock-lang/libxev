@@ -275,6 +275,11 @@ pub const Loop = struct {
     fn process_cancellations(self: *Loop) void {
         while (self.cancellations.pop()) |c| {
             const target = c.op.cancel.c;
+            if (c.op.cancel.timer_reset and (target.op != .timer or target.op.timer.reset == null)) {
+                c.result = .{ .cancel = {} };
+                self.completions.push(c);
+                continue;
+            }
             switch (target.flags.state) {
                 // If the target is dead already we do nothing.
                 .dead => {},
@@ -655,7 +660,7 @@ pub const Loop = struct {
                 // and do nothing.
                 if (c_cancel.state() == .active) return;
                 assert(c_cancel.state() == .dead and c.state() == .active);
-                c_cancel.* = .{ .op = .{ .cancel = .{ .c = c } } };
+                c_cancel.* = .{ .op = .{ .cancel = .{ .c = c, .timer_reset = true } } };
                 self.add(c_cancel);
             },
         }
@@ -1669,6 +1674,7 @@ pub const Operation = union(OperationType) {
 
     cancel: struct {
         c: *Completion,
+        timer_reset: bool = false,
     },
 
     machport: if (!builtin.os.tag.isDarwin()) void else struct {
